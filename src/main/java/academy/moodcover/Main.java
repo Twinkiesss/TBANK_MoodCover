@@ -1,20 +1,31 @@
 package academy.moodcover;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Random;
 
-/** Точка входа в MoodCover. */
 public final class Main {
-
-    private static final Logger LOG = LoggerFactory.getLogger(Main.class);
 
     private Main() {}
 
     public static void main(String[] args) {
-        LOG.debug("Аргументы запуска: {}", String.join(" ", args));
+        RenderConfig config = RenderConfig.defaults();
 
-        // TODO: разобрать параметры и запустить генерацию.
-        System.out.println("MoodCover — шаблон проекта Т-Академии.");
-        System.out.println("Ничего ещё не реализовано. Начни с README.");
+        System.out.println("MoodCover: starting renderer");
+
+        try {
+            BufferedImage image = Renderer.render(config, new Random(config.seed()));
+
+            Renderer.savePng(image, Path.of(config.output()));
+
+            System.out.println("Image successfully saved: " + config.output());
+            System.out.println("Resolution: " + config.width() + "x" + config.height());
+            System.out.println("Iterations: " + config.iterationCount());
+            System.out.println("Seed: " + config.seed());
+
+        } catch (IOException | IllegalArgumentException exception) {
+            System.err.println("Error: " + exception.getMessage());
+        }
     }
 }
