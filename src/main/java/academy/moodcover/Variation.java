@@ -1,5 +1,7 @@
 package academy.moodcover;
 
+import java.util.Locale;
+
 public enum Variation {
     LINEAR {
         @Override
@@ -17,7 +19,7 @@ public enum Variation {
         @Override
         public Point apply(Point point) {
             double radius = point.x() * point.x() + point.y() * point.y();
-            if (radius < 1.0e-12) {
+            if (radius < ZERO_RADIUS_THRESHOLD) {
                 return new Point(0.0, 0.0);
             }
             return new Point(point.x() / radius, point.y() / radius);
@@ -37,7 +39,7 @@ public enum Variation {
         @Override
         public Point apply(Point point) {
             double radius = Math.hypot(point.x(), point.y());
-            if (radius < 1.0e-12) {
+            if (radius < ZERO_RADIUS_THRESHOLD) {
                 return new Point(0.0, 0.0);
             }
 
@@ -48,6 +50,8 @@ public enum Variation {
         }
     };
 
+    private static final double ZERO_RADIUS_THRESHOLD = 1.0e-12;
+
     public abstract Point apply(Point point);
 
     public static Variation fromName(String name) {
@@ -56,7 +60,7 @@ public enum Variation {
         }
 
         try {
-            return Variation.valueOf(name.trim().toUpperCase(java.util.Locale.ROOT));
+            return Variation.valueOf(name.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("Unknown transformation: " + name);
         }
