@@ -10,22 +10,24 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) {
-        RenderConfig config = RenderConfig.defaults();
-
-        System.out.println("MoodCover: starting renderer");
-
         try {
-            BufferedImage image = Renderer.render(config, new Random(config.seed()));
+            RenderConfig config = ConfigLoader.load(args);
 
-            Renderer.savePng(image, Path.of(config.output()));
-
-            System.out.println("Image successfully saved: " + config.output());
+            System.out.println("MoodCover: starting renderer");
             System.out.println("Resolution: " + config.width() + "x" + config.height());
             System.out.println("Iterations: " + config.iterationCount());
             System.out.println("Seed: " + config.seed());
+            System.out.println("Threads: " + config.threads());
+            System.out.println("Preset: " + config.preset());
+            System.out.println("Palette: " + config.palette());
 
+            BufferedImage image = Renderer.render(config, new Random(config.seed()));
+            Renderer.savePng(image, Path.of(config.output()));
+
+            System.out.println("Image successfully saved: " + config.output());
         } catch (IOException | IllegalArgumentException exception) {
             System.err.println("Error: " + exception.getMessage());
+            System.exit(1);
         }
     }
 }

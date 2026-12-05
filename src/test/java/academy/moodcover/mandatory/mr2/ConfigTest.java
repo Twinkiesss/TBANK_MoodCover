@@ -1,71 +1,130 @@
 package academy.moodcover.mandatory.mr2;
 
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.Disabled;
+import academy.moodcover.ConfigLoader;
+import academy.moodcover.RenderConfig;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Обязательные тесты: конфигурация. */
 @DisplayName("MR2. Конфигурация")
 class ConfigTest {
 
+    @TempDir
+    Path tempDir;
+
     @ParameterizedTest
     @ValueSource(strings = {"--width", "--height", "--iterations", "--threads"})
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Значение <= 0 для \"{0}\" отклоняется")
     void nonPositiveNumbersAreRejected(String option) {
-        fail("Тест не реализован");
+        assertThrows(IllegalArgumentException.class, () -> ConfigLoader.load(new String[] {option, "0"}));
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Пустой список трансформаций отклоняется")
     void emptyFunctionListIsRejected() {
-        fail("Тест не реализован");
+        assertThrows(IllegalArgumentException.class, () -> ConfigLoader.load(new String[] {"--functions", ""}));
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Неизвестная трансформация отклоняется с понятным сообщением")
     void unknownFunctionIsRejected() {
-        fail("Тест не реализован");
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> ConfigLoader.load(new String[] {"--functions", "spiral:1.0"}));
+
+        assertTrue(exception.getMessage().contains("Unknown transformation: spiral"));
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Файл вывода без расширения .png отклоняется")
     void outputWithoutPngExtensionIsRejected() {
-        fail("Тест не реализован");
+        assertThrows(IllegalArgumentException.class, () -> ConfigLoader.load(new String[] {"--output", "result.jpg"}));
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Параметры читаются из JSON-конфига")
-    void parametersAreReadFromJson() {
-        fail("Тест не реализован");
+    void parametersAreReadFromJson() throws IOException {
+        Path configFile = tempDir.resolve("config.json");
+
+        Files.writeString(configFile, """
+                {
+                  "width": 800,
+                  "height": 600,
+                  "iterations": 3000,
+                  "seed": 17,
+                  "threads": 2,
+                  "output": "custom.png",
+                  "preset": "chill",
+                  "palette": "warm",
+                  "functions": [
+                    {"name": "swirl", "weight": 1.0}
+                  ]
+                }
+                """);
+
+        RenderConfig config = ConfigLoader.load(new String[] {"--config", configFile.toString()});
+
+        assertEquals(800, config.width());
+        assertEquals(600, config.height());
+        assertEquals(3000, config.iterationCount());
+        assertEquals(17L, config.seed());
+        assertEquals(2, config.threads());
+        assertEquals("custom.png", config.output());
+        assertEquals(1, config.functions().size());
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Невалидный JSON отклоняется")
-    void invalidJsonIsRejected() {
-        fail("Тест не реализован");
+    void invalidJsonIsRejected() throws IOException {
+        Path configFile = tempDir.resolve("invalid.json");
+        Files.writeString(configFile, "{ invalid json }");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ConfigLoader.load(new String[] {"--config", configFile.toString()}));
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("Пропущенные в конфиге поля заполняются значениями по умолчанию")
-    void defaultsFillTheGaps() {
-        fail("Тест не реализован");
+    void defaultsFillTheGaps() throws IOException {
+        Path configFile = tempDir.resolve("partial.json");
+        Files.writeString(configFile, """
+                {
+                  "width": 800
+                }
+                """);
+
+        RenderConfig config = ConfigLoader.load(new String[] {"--config", configFile.toString()});
+
+        assertEquals(800, config.width());
+        assertEquals(1080, config.height());
+        assertEquals(2500, config.iterationCount());
+        assertEquals(5L, config.seed());
+        assertEquals(1, config.threads());
+        assertEquals("result.png", config.output());
     }
 
     @Test
-    @Disabled("MR2: реализуй тест и удали эту строку")
     @DisplayName("CLI важнее конфига: JSON threads=2 плюс --threads 4 дают 4")
-    void cliOverridesJson() {
-        fail("Тест не реализован");
+    void cliOverridesJson() throws IOException {
+        Path configFile = tempDir.resolve("config.json");
+
+        Files.writeString(configFile, """
+                {
+                  "threads": 2
+                }
+                """);
+
+        RenderConfig config = ConfigLoader.load(new String[] {"--config", configFile.toString(), "--threads", "4"});
+
+        assertEquals(4, config.threads());
     }
 }
