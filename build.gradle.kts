@@ -63,6 +63,11 @@ dependencies {
     // Раскомментируй, если понадобится:
     // testImplementation(platform(libs.mockito.bom))     // моки
     // testImplementation(libs.bundles.mockito)
+    compileOnly("org.projectlombok:lombok:1.18.42")
+    annotationProcessor("org.projectlombok:lombok:1.18.42")
+
+    testCompileOnly("org.projectlombok:lombok:1.18.42")
+    testAnnotationProcessor("org.projectlombok:lombok:1.18.42")
 }
 
 // Проверки Error Prone. Список повторяет соглашения внутренних Gradle-плагинов банка.
