@@ -1,7 +1,7 @@
+
 package academy.moodcover;
 
 import java.awt.image.BufferedImage;
-<<<<<<< HEAD
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -12,11 +12,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
-=======
-import java.util.List;
-import java.util.Objects;
-import java.util.Random;
->>>>>>> feature/mr2-config-cli
 import java.util.function.IntConsumer;
 
 public final class Renderer {
@@ -31,7 +26,6 @@ public final class Renderer {
     private static final int COLOR_MASK = 0xFF;
     private static final int PROGRESS_STEPS = 10;
     private static final int PERCENTAGE_MULTIPLIER = 100;
-<<<<<<< HEAD
 
     private static final int SEED_SHIFT_ONE = 30;
     private static final int SEED_SHIFT_TWO = 27;
@@ -39,8 +33,6 @@ public final class Renderer {
     private static final long SEED_INCREMENT = 0x9E3779B97F4A7C15L;
     private static final long SEED_MULTIPLIER_ONE = 0xBF58476D1CE4E5B9L;
     private static final long SEED_MULTIPLIER_TWO = 0x94D049BB133111EBL;
-=======
->>>>>>> feature/mr2-config-cli
 
     private Renderer() {}
 
@@ -48,7 +40,8 @@ public final class Renderer {
         return render(config, random, ignored -> {});
     }
 
-    public static BufferedImage render(RenderConfig config, Random random, IntConsumer progressListener) {
+    public static BufferedImage render(
+        RenderConfig config, Random random, IntConsumer progressListener) {
 
         Objects.requireNonNull(config, "Config must not be null");
         Objects.requireNonNull(random, "Random must not be null");
@@ -56,35 +49,36 @@ public final class Renderer {
 
         int width = config.width();
         int height = config.height();
-<<<<<<< HEAD
-=======
-        int iterationCount = config.iterationCount();
->>>>>>> feature/mr2-config-cli
         int pixelCount = Math.multiplyExact(width, height);
-        int threadCount = Math.min(config.threads(), config.iterationCount());
+        int iterationCount = config.iterationCount();
+        int threadCount = Math.min(config.threads(), iterationCount);
 
         List<FlameFunction> functions = config.functions();
         double totalWeight =
-                functions.stream().mapToDouble(FlameFunction::weight).sum();
+            functions.stream().mapToDouble(FlameFunction::weight).sum();
 
-        RenderContext context = new RenderContext(width, height, pixelCount, functions, totalWeight, progressListener);
+        RenderContext context = new RenderContext(
+            width, height, pixelCount, functions, totalWeight, progressListener);
 
-        List<Buffers> results = renderInParallel(config.iterationCount(), threadCount, random.nextLong(), context);
+        List<Buffers> results = renderInParallel(
+            iterationCount, threadCount, random.nextLong(), context);
 
         Buffers merged = new Buffers(pixelCount);
         for (Buffers result : results) {
             merged.merge(result);
         }
 
-        return ImageBuilder.build(width, height, merged.hits, merged.red, merged.green, merged.blue);
+        return ImageBuilder.build(
+            width, height, merged.hits, merged.red, merged.green, merged.blue);
     }
 
     private static List<Buffers> renderInParallel(
-            int iterations, int threadCount, long baseSeed, RenderContext context) {
+        int iterations, int threadCount, long baseSeed, RenderContext context) {
 
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
         AtomicInteger completed = new AtomicInteger();
-        ProgressTracker progress = new ProgressTracker(iterations, context.progressListener());
+        ProgressTracker progress =
+            new ProgressTracker(iterations, context.progressListener());
 
         try {
             List<Callable<Buffers>> tasks = new ArrayList<>();
@@ -128,32 +122,26 @@ public final class Renderer {
         }
     }
 
-    private static void renderRange(int start, int end, RenderContext context, Random random, Buffers buffers) {
+    private static void renderRange(
+        int start, int end, RenderContext context, Random random, Buffers buffers) {
 
         Point point = new Point(
-                random.nextDouble() - INITIAL_COORDINATE_OFFSET, random.nextDouble() - INITIAL_COORDINATE_OFFSET);
+            random.nextDouble() - INITIAL_COORDINATE_OFFSET,
+            random.nextDouble() - INITIAL_COORDINATE_OFFSET);
 
-<<<<<<< HEAD
         for (int iteration = start; iteration < end; iteration++) {
-            FlameFunction function = chooseFunction(context.functions(), context.totalWeight(), random);
-=======
-        int progressInterval = Math.max(1, (iterationCount - 1) / PROGRESS_STEPS + 1);
+            FlameFunction function =
+                chooseFunction(context.functions(), context.totalWeight(), random);
 
-        for (int i = 0; i < iterationCount; i++) {
-            FlameFunction function = chooseFunction(functions, totalWeight, random);
-
->>>>>>> feature/mr2-config-cli
             point = function.apply(point);
 
             if (!Double.isFinite(point.x()) || !Double.isFinite(point.y())) {
                 point = new Point(
-                        random.nextDouble() - INITIAL_COORDINATE_OFFSET,
-                        random.nextDouble() - INITIAL_COORDINATE_OFFSET);
-                reportProgress(i + 1, iterationCount, progressInterval, progressListener);
+                    random.nextDouble() - INITIAL_COORDINATE_OFFSET,
+                    random.nextDouble() - INITIAL_COORDINATE_OFFSET);
                 continue;
             }
 
-<<<<<<< HEAD
             if (iteration < BURN_IN) {
                 continue;
             }
@@ -161,7 +149,9 @@ public final class Renderer {
             int pixelX = toPixel(point.x(), context.width());
             int pixelY = toPixel(point.y(), context.height());
 
-            if (pixelX < 0 || pixelY < 0 || pixelX >= context.width() || pixelY >= context.height()) {
+            if (pixelX < 0 || pixelY < 0
+                || pixelX >= context.width()
+                || pixelY >= context.height()) {
                 continue;
             }
 
@@ -173,39 +163,10 @@ public final class Renderer {
             buffers.green[index] += (color >> GREEN_SHIFT) & COLOR_MASK;
             buffers.blue[index] += color & COLOR_MASK;
         }
-=======
-            if (i >= BURN_IN) {
-                int pixelX = toPixel(point.x(), width);
-                int pixelY = toPixel(point.y(), height);
-
-                if (pixelX >= 0 && pixelY >= 0 && pixelX < width && pixelY < height) {
-
-                    int index = pixelY * width + pixelX;
-                    int color = function.color();
-
-                    hits[index]++;
-                    red[index] += (color >> RED_SHIFT) & COLOR_MASK;
-                    green[index] += (color >> GREEN_SHIFT) & COLOR_MASK;
-                    blue[index] += color & COLOR_MASK;
-                }
-            }
-
-            reportProgress(i + 1, iterationCount, progressInterval, progressListener);
-        }
-
-        return ImageBuilder.build(width, height, hits, red, green, blue);
     }
 
-    private static void reportProgress(int completed, int total, int interval, IntConsumer progressListener) {
-
-        if (completed == total || completed % interval == 0) {
-            int percentage = (int) ((long) completed * PERCENTAGE_MULTIPLIER / total);
-            progressListener.accept(percentage);
-        }
->>>>>>> feature/mr2-config-cli
-    }
-
-    private static FlameFunction chooseFunction(List<FlameFunction> functions, double totalWeight, Random random) {
+    private static FlameFunction chooseFunction(
+        List<FlameFunction> functions, double totalWeight, Random random) {
 
         double value = random.nextDouble() * totalWeight;
         double accumulated = 0.0;
@@ -225,9 +186,9 @@ public final class Renderer {
             return -1;
         }
 
-        return (int) ((coordinate - WORLD_MIN) / (WORLD_MAX - WORLD_MIN) * (size - 1));
+        return (int) ((coordinate - WORLD_MIN)
+            / (WORLD_MAX - WORLD_MIN) * (size - 1));
     }
-<<<<<<< HEAD
 
     private static long mixSeed(long value) {
         value = (value ^ (value >>> SEED_SHIFT_ONE)) * SEED_MULTIPLIER_ONE;
@@ -236,12 +197,12 @@ public final class Renderer {
     }
 
     private record RenderContext(
-            int width,
-            int height,
-            int pixelCount,
-            List<FlameFunction> functions,
-            double totalWeight,
-            IntConsumer progressListener) {}
+        int width,
+        int height,
+        int pixelCount,
+        List<FlameFunction> functions,
+        double totalWeight,
+        IntConsumer progressListener) {}
 
     private static final class Buffers {
 
@@ -281,7 +242,8 @@ public final class Renderer {
         private synchronized void update(int completed) {
             int percentage = (int) ((long) completed * PERCENTAGE_MULTIPLIER / total);
 
-            while (nextPercentage <= percentage && nextPercentage < PERCENTAGE_MULTIPLIER) {
+            while (nextPercentage <= percentage
+                && nextPercentage < PERCENTAGE_MULTIPLIER) {
                 listener.accept(nextPercentage);
                 nextPercentage += PROGRESS_STEPS;
             }
@@ -291,6 +253,4 @@ public final class Renderer {
             listener.accept(PERCENTAGE_MULTIPLIER);
         }
     }
-=======
->>>>>>> feature/mr2-config-cli
 }
