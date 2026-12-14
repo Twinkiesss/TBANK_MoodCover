@@ -6,12 +6,14 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 
 public final class ConfigLoader {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
     private static final int AFFINE_PARAMETER_COUNT = 6;
     private static final int AFFINE_A_INDEX = 0;
     private static final int AFFINE_B_INDEX = 1;
@@ -23,6 +25,7 @@ public final class ConfigLoader {
     private ConfigLoader() {}
 
     @CommandLine.Command(name = "mood-cover", mixinStandardHelpOptions = true)
+    @Getter
     private static final class Options {
 
         @Nullable
@@ -68,61 +71,6 @@ public final class ConfigLoader {
         @Nullable
         @CommandLine.Option(names = "--affine-params")
         private String affineParams;
-
-        @Nullable
-        private Integer getWidth() {
-            return width;
-        }
-
-        @Nullable
-        private Integer getHeight() {
-            return height;
-        }
-
-        @Nullable
-        private Integer getIterations() {
-            return iterations;
-        }
-
-        @Nullable
-        private Long getSeed() {
-            return seed;
-        }
-
-        @Nullable
-        private Integer getThreads() {
-            return threads;
-        }
-
-        @Nullable
-        private String getOutput() {
-            return output;
-        }
-
-        @Nullable
-        private String getConfig() {
-            return config;
-        }
-
-        @Nullable
-        private String getPreset() {
-            return preset;
-        }
-
-        @Nullable
-        private String getPalette() {
-            return palette;
-        }
-
-        @Nullable
-        private String getFunctions() {
-            return functions;
-        }
-
-        @Nullable
-        private String getAffineParams() {
-            return affineParams;
-        }
     }
 
     public static RenderConfig load(String[] args) throws IOException {
@@ -133,17 +81,22 @@ public final class ConfigLoader {
         String selectedPalette = options.getPalette() == null ? base.palette() : options.getPalette();
 
         RenderConfig presetDefaults = Preset.create(selectedPreset, selectedPalette);
+        boolean cliPresetSpecified = options.getPreset() != null;
+
+        int width = resolveInteger(options.getWidth(), cliPresetSpecified ? presetDefaults.width() : base.width());
+
+        int height = resolveInteger(options.getHeight(), cliPresetSpecified ? presetDefaults.height() : base.height());
+
+        int iterations = resolveIterations(options, base, presetDefaults);
+
+        long seed = resolveLong(options.getSeed(), base.seed());
+        String output = resolveString(options.getOutput(), base.output());
+        int threads = resolveInteger(options.getThreads(), base.threads());
+
+        List<FlameFunction> functions = resolveFunctions(options, base, presetDefaults, selectedPalette);
 
         return new RenderConfig(
-                resolveInteger(options.getWidth(), base.width()),
-                resolveInteger(options.getHeight(), base.height()),
-                resolveIterations(options, base, presetDefaults),
-                resolveLong(options.getSeed(), base.seed()),
-                resolveString(options.getOutput(), base.output()),
-                resolveFunctions(options, base, selectedPalette),
-                resolveInteger(options.getThreads(), base.threads()),
-                selectedPreset,
-                selectedPalette);
+                width, height, iterations, seed, output, functions, threads, selectedPreset, selectedPalette);
     }
 
     private static Options parseOptions(String[] args) {
@@ -183,27 +136,53 @@ public final class ConfigLoader {
     }
 
     private static int resolveIterations(Options options, RenderConfig base, RenderConfig presetDefaults) {
+
         if (options.getIterations() != null) {
             return options.getIterations();
         }
 
-        if (options.getConfig() == null && options.getPreset() != null) {
+        if (options.getPreset() != null) {
             return presetDefaults.iterationCount();
         }
 
         return base.iterationCount();
     }
 
-    private static List<FlameFunction> resolveFunctions(Options options, RenderConfig base, String palette) {
+    private static List<FlameFunction> resolveFunctions(
+            Options options, RenderConfig base, RenderConfig presetDefaults, String paletteName) {
+
         if (options.getFunctions() != null) {
-            return parseFunctions(options.getFunctions(), palette, options.getAffineParams());
+            return parseFunctions(options.getFunctions(), paletteName, options.getAffineParams());
+        }
+
+        List<FlameFunction> functions;
+
+        if (options.getPreset() != null) {
+            functions = presetDefaults.functions();
+        } else {
+            functions = applyPalette(base.functions(), paletteName);
         }
 
         if (options.getAffineParams() != null) {
-            return applyAffineParams(base.functions(), options.getAffineParams());
+            return applyAffineParams(functions, options.getAffineParams());
         }
 
-        return base.functions();
+        return functions;
+    }
+
+    private static List<FlameFunction> applyPalette(List<FlameFunction> functions, String paletteName) {
+
+        Palette palette = Palette.fromName(paletteName);
+        List<FlameFunction> recolored = new ArrayList<>();
+
+        for (int index = 0; index < functions.size(); index++) {
+            FlameFunction function = functions.get(index);
+
+            recolored.add(new FlameFunction(
+                    function.affine(), function.variation(), function.weight(), palette.color(index)));
+        }
+
+        return List.copyOf(recolored);
     }
 
     private static RenderConfig readJson(Path path) throws IOException {
@@ -239,28 +218,31 @@ public final class ConfigLoader {
 
     private static List<FlameFunction> parseJsonFunctions(
             @Nullable JsonNode functionsNode, @Nullable JsonNode affineNode, String paletteName) {
+
         if (functionsNode == null || !functionsNode.isArray() || functionsNode.isEmpty()) {
             throw new IllegalArgumentException("Functions must not be empty");
         }
 
         Palette palette = Palette.fromName(paletteName);
         List<FlameFunction> functions = new ArrayList<>();
-        int index = 0;
 
-        for (JsonNode node : functionsNode) {
+        for (int index = 0; index < functionsNode.size(); index++) {
+            JsonNode node = functionsNode.get(index);
+
             String name = text(node, "name", "");
             double weight = number(node, "weight", 1.0);
+
             Variation variation = Variation.fromName(name);
             AffineTransform affine = resolveJsonAffine(affineNode, index);
 
             functions.add(new FlameFunction(affine, variation, weight, palette.color(index)));
-            index++;
         }
 
         return List.copyOf(functions);
     }
 
     private static AffineTransform resolveJsonAffine(@Nullable JsonNode affineNode, int index) {
+
         if (affineNode != null && affineNode.isArray() && !affineNode.isEmpty()) {
             return readAffine(affineNode.get(index % affineNode.size()));
         }
@@ -269,12 +251,14 @@ public final class ConfigLoader {
     }
 
     private static List<FlameFunction> parseFunctions(String value, String paletteName, @Nullable String affineParams) {
+
         if (value.isBlank()) {
             throw new IllegalArgumentException("Functions must not be empty");
         }
 
         String[] entries = value.split(",");
         Palette palette = Palette.fromName(paletteName);
+
         List<FlameFunction> functions = new ArrayList<>();
         List<AffineTransform> affines =
                 affineParams == null ? List.of(identityAffine()) : parseAffineParams(affineParams);
@@ -282,6 +266,7 @@ public final class ConfigLoader {
         for (int index = 0; index < entries.length; index++) {
             FlameFunction function =
                     parseFunctionEntry(entries[index], affines.get(index % affines.size()), palette.color(index));
+
             functions.add(function);
         }
 
@@ -289,6 +274,7 @@ public final class ConfigLoader {
     }
 
     private static FlameFunction parseFunctionEntry(String entry, AffineTransform affine, int color) {
+
         String[] parts = entry.trim().split(":");
 
         if (parts.length != 2) {
@@ -301,18 +287,20 @@ public final class ConfigLoader {
         try {
             weight = Double.parseDouble(parts[1]);
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Invalid function weight: " + parts[1]);
+            throw new IllegalArgumentException("Invalid function weight: " + parts[1], exception);
         }
 
         return new FlameFunction(affine, variation, weight, color);
     }
 
     private static List<FlameFunction> applyAffineParams(List<FlameFunction> functions, String affineParams) {
+
         List<AffineTransform> affines = parseAffineParams(affineParams);
         List<FlameFunction> result = new ArrayList<>();
 
         for (int index = 0; index < functions.size(); index++) {
             FlameFunction function = functions.get(index);
+
             result.add(new FlameFunction(
                     affines.get(index % affines.size()), function.variation(), function.weight(), function.color()));
         }
@@ -350,7 +338,7 @@ public final class ConfigLoader {
                     Double.parseDouble(values[AFFINE_E_INDEX].trim()),
                     Double.parseDouble(values[AFFINE_F_INDEX].trim()));
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Invalid affine parameters");
+            throw new IllegalArgumentException("Invalid affine parameters", exception);
         }
     }
 
@@ -369,21 +357,25 @@ public final class ConfigLoader {
     }
 
     private static String text(JsonNode node, String field, String fallback) {
+
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? fallback : value.asText();
     }
 
     private static int integer(JsonNode node, String field, int fallback) {
+
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? fallback : value.asInt();
     }
 
     private static long longValue(JsonNode node, String field, long fallback) {
+
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? fallback : value.asLong();
     }
 
     private static double number(JsonNode node, String field, double fallback) {
+
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? fallback : value.asDouble();
     }

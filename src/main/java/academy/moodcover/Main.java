@@ -21,8 +21,12 @@ public final class Main {
             System.out.println("Preset: " + config.preset());
             System.out.println("Palette: " + config.palette());
 
-            BufferedImage image = Renderer.render(config, new Random(config.seed()));
-            Renderer.savePng(image, Path.of(config.output()));
+            BufferedImage image = Renderer.render(
+                    config,
+                    new Random(config.seed()),
+                    percentage -> System.out.println("Progress: " + percentage + "%"));
+
+            ImageBuilder.savePng(image, Path.of(config.output()));
 
             System.out.println("Image successfully saved: " + config.output());
         } catch (IOException | IllegalArgumentException exception) {
