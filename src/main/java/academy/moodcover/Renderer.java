@@ -1,4 +1,3 @@
-
 package academy.moodcover;
 
 import java.awt.image.BufferedImage;
@@ -40,8 +39,7 @@ public final class Renderer {
         return render(config, random, ignored -> {});
     }
 
-    public static BufferedImage render(
-        RenderConfig config, Random random, IntConsumer progressListener) {
+    public static BufferedImage render(RenderConfig config, Random random, IntConsumer progressListener) {
 
         Objects.requireNonNull(config, "Config must not be null");
         Objects.requireNonNull(random, "Random must not be null");
@@ -55,30 +53,26 @@ public final class Renderer {
 
         List<FlameFunction> functions = config.functions();
         double totalWeight =
-            functions.stream().mapToDouble(FlameFunction::weight).sum();
+                functions.stream().mapToDouble(FlameFunction::weight).sum();
 
-        RenderContext context = new RenderContext(
-            width, height, pixelCount, functions, totalWeight, progressListener);
+        RenderContext context = new RenderContext(width, height, pixelCount, functions, totalWeight, progressListener);
 
-        List<Buffers> results = renderInParallel(
-            iterationCount, threadCount, random.nextLong(), context);
+        List<Buffers> results = renderInParallel(iterationCount, threadCount, random.nextLong(), context);
 
         Buffers merged = new Buffers(pixelCount);
         for (Buffers result : results) {
             merged.merge(result);
         }
 
-        return ImageBuilder.build(
-            width, height, merged.hits, merged.red, merged.green, merged.blue);
+        return ImageBuilder.build(width, height, merged.hits, merged.red, merged.green, merged.blue);
     }
 
     private static List<Buffers> renderInParallel(
-        int iterations, int threadCount, long baseSeed, RenderContext context) {
+            int iterations, int threadCount, long baseSeed, RenderContext context) {
 
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
         AtomicInteger completed = new AtomicInteger();
-        ProgressTracker progress =
-            new ProgressTracker(iterations, context.progressListener());
+        ProgressTracker progress = new ProgressTracker(iterations, context.progressListener());
 
         try {
             List<Callable<Buffers>> tasks = new ArrayList<>();
@@ -122,23 +116,20 @@ public final class Renderer {
         }
     }
 
-    private static void renderRange(
-        int start, int end, RenderContext context, Random random, Buffers buffers) {
+    private static void renderRange(int start, int end, RenderContext context, Random random, Buffers buffers) {
 
         Point point = new Point(
-            random.nextDouble() - INITIAL_COORDINATE_OFFSET,
-            random.nextDouble() - INITIAL_COORDINATE_OFFSET);
+                random.nextDouble() - INITIAL_COORDINATE_OFFSET, random.nextDouble() - INITIAL_COORDINATE_OFFSET);
 
         for (int iteration = start; iteration < end; iteration++) {
-            FlameFunction function =
-                chooseFunction(context.functions(), context.totalWeight(), random);
+            FlameFunction function = chooseFunction(context.functions(), context.totalWeight(), random);
 
             point = function.apply(point);
 
             if (!Double.isFinite(point.x()) || !Double.isFinite(point.y())) {
                 point = new Point(
-                    random.nextDouble() - INITIAL_COORDINATE_OFFSET,
-                    random.nextDouble() - INITIAL_COORDINATE_OFFSET);
+                        random.nextDouble() - INITIAL_COORDINATE_OFFSET,
+                        random.nextDouble() - INITIAL_COORDINATE_OFFSET);
                 continue;
             }
 
@@ -149,9 +140,7 @@ public final class Renderer {
             int pixelX = toPixel(point.x(), context.width());
             int pixelY = toPixel(point.y(), context.height());
 
-            if (pixelX < 0 || pixelY < 0
-                || pixelX >= context.width()
-                || pixelY >= context.height()) {
+            if (pixelX < 0 || pixelY < 0 || pixelX >= context.width() || pixelY >= context.height()) {
                 continue;
             }
 
@@ -165,8 +154,7 @@ public final class Renderer {
         }
     }
 
-    private static FlameFunction chooseFunction(
-        List<FlameFunction> functions, double totalWeight, Random random) {
+    private static FlameFunction chooseFunction(List<FlameFunction> functions, double totalWeight, Random random) {
 
         double value = random.nextDouble() * totalWeight;
         double accumulated = 0.0;
@@ -186,8 +174,7 @@ public final class Renderer {
             return -1;
         }
 
-        return (int) ((coordinate - WORLD_MIN)
-            / (WORLD_MAX - WORLD_MIN) * (size - 1));
+        return (int) ((coordinate - WORLD_MIN) / (WORLD_MAX - WORLD_MIN) * (size - 1));
     }
 
     private static long mixSeed(long value) {
@@ -197,12 +184,12 @@ public final class Renderer {
     }
 
     private record RenderContext(
-        int width,
-        int height,
-        int pixelCount,
-        List<FlameFunction> functions,
-        double totalWeight,
-        IntConsumer progressListener) {}
+            int width,
+            int height,
+            int pixelCount,
+            List<FlameFunction> functions,
+            double totalWeight,
+            IntConsumer progressListener) {}
 
     private static final class Buffers {
 
@@ -242,8 +229,7 @@ public final class Renderer {
         private synchronized void update(int completed) {
             int percentage = (int) ((long) completed * PERCENTAGE_MULTIPLIER / total);
 
-            while (nextPercentage <= percentage
-                && nextPercentage < PERCENTAGE_MULTIPLIER) {
+            while (nextPercentage <= percentage && nextPercentage < PERCENTAGE_MULTIPLIER) {
                 listener.accept(nextPercentage);
                 nextPercentage += PROGRESS_STEPS;
             }

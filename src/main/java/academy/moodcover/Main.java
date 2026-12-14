@@ -1,4 +1,3 @@
-
 package academy.moodcover;
 
 import java.awt.image.BufferedImage;
@@ -39,9 +38,7 @@ public final class Main {
         printConfiguration(config);
 
         BufferedImage image = Renderer.render(
-            config,
-            new Random(config.seed()),
-            percentage -> System.out.println("Progress: " + percentage + "%"));
+                config, new Random(config.seed()), percentage -> System.out.println("Progress: " + percentage + "%"));
 
         ImageBuilder.savePng(image, Path.of(config.output()));
         System.out.println("Image successfully saved: " + config.output());
@@ -63,9 +60,9 @@ public final class Main {
         System.out.println("Thread counts: " + options.threadCounts());
 
         String report = BenchmarkRunner.run(
-            config,
-            options.threadCounts().stream().mapToInt(Integer::intValue).toArray(),
-            Path.of(options.output()));
+                config,
+                options.threadCounts().stream().mapToInt(Integer::intValue).toArray(),
+                Path.of(options.output()));
 
         System.out.println(report);
         System.out.println("Benchmark report saved: " + options.output());
@@ -75,7 +72,7 @@ public final class Main {
         String configPath = "";
         String output = DEFAULT_BENCHMARK_OUTPUT;
         List<Integer> threadCounts =
-            Arrays.stream(BenchmarkRunner.defaultThreadCounts()).boxed().toList();
+                Arrays.stream(BenchmarkRunner.defaultThreadCounts()).boxed().toList();
 
         for (int index = 1; index < args.length; index += 2) {
             String argument = args[index];
