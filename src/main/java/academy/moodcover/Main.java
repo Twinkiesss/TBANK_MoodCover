@@ -2,6 +2,7 @@ package academy.moodcover;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,10 +12,20 @@ import java.util.Random;
 public final class Main {
 
     private static final String BENCHMARK_COMMAND = "benchmark";
+    private static final String BATCH_COMMAND = "batch";
+
     private static final String CONFIG_OPTION = "--config";
     private static final String THREADS_OPTION = "--threads";
     private static final String OUTPUT_OPTION = "--output";
+    private static final String SYMMETRY_OPTION = "--symmetry";
+    private static final String PUBLISH_OPTION = "--publish-dir";
+    private static final String COUNT_OPTION = "--count";
+    private static final String OUTPUT_DIR_OPTION = "--output-dir";
+
     private static final String DEFAULT_BENCHMARK_OUTPUT = "benchmark.md";
+    private static final String DEFAULT_BATCH_DIRECTORY = "batch-output";
+    private static final int DEFAULT_BATCH_COUNT = 3;
+    private static final int DEFAULT_SYMMETRY = 1;
 
     private Main() {}
 
@@ -22,6 +33,8 @@ public final class Main {
         try {
             if (args.length > 0 && BENCHMARK_COMMAND.equals(args[0])) {
                 runBenchmark(args);
+            } else if (args.length > 0 && BATCH_COMMAND.equals(args[0])) {
+                runBatch(args);
             } else {
                 runRenderer(args);
             }
@@ -32,22 +45,71 @@ public final class Main {
     }
 
     private static void runRenderer(String[] args) throws IOException {
-        RenderConfig config = ConfigLoader.load(args);
+        RendererOptions options = parseRendererOptions(args);
+        RenderConfig config = ConfigLoader.load(options.configArguments());
 
         System.out.println("MoodCover: starting renderer");
         printConfiguration(config);
+        System.out.println("Symmetry level: " + options.symmetryLevel());
 
         BufferedImage image = Renderer.render(
-                config, new Random(config.seed()), percentage -> System.out.println("Progress: " + percentage + "%"));
+                config,
+                new Random(config.seed()),
+                percentage -> System.out.println("Progress: " + percentage + "%"),
+                options.symmetryLevel());
 
-        ImageBuilder.savePng(image, Path.of(config.output()));
+        Path output = Path.of(config.output());
+        Path parent = output.toAbsolutePath().getParent();
+
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+
+        ImageBuilder.savePng(image, output);
         System.out.println("Image successfully saved: " + config.output());
+
+        if (!options.publishDirectory().isBlank()) {
+            Path index = BonusPublisher.publish(
+                    output, config, Path.of(options.publishDirectory()), options.symmetryLevel());
+
+            System.out.println("Publication created: " + index.toAbsolutePath());
+        }
+    }
+
+    private static RendererOptions parseRendererOptions(String[] args) {
+        List<String> configArguments = new ArrayList<>();
+        int symmetry = DEFAULT_SYMMETRY;
+        String publishDirectory = "";
+        int index = 0;
+
+        while (index < args.length) {
+            String argument = args[index];
+
+            if (SYMMETRY_OPTION.equals(argument)) {
+                symmetry = parsePositiveInteger(requireValue(args, index + 1, argument), argument);
+                index += 2;
+            } else if (PUBLISH_OPTION.equals(argument)) {
+                publishDirectory = requireValue(args, index + 1, argument);
+                index += 2;
+            } else {
+                configArguments.add(argument);
+
+                if (argument.startsWith("--") && index + 1 < args.length && !args[index + 1].startsWith("--")) {
+                    configArguments.add(args[index + 1]);
+                    index += 2;
+                } else {
+                    index++;
+                }
+            }
+        }
+
+        return new RendererOptions(configArguments.toArray(String[]::new), symmetry, publishDirectory);
     }
 
     private static void runBenchmark(String[] args) throws IOException {
         BenchmarkOptions options = parseBenchmarkOptions(args);
-
         List<String> configArguments = new ArrayList<>();
+
         if (!options.configPath().isBlank()) {
             configArguments.add(CONFIG_OPTION);
             configArguments.add(options.configPath());
@@ -71,10 +133,13 @@ public final class Main {
     private static BenchmarkOptions parseBenchmarkOptions(String[] args) {
         String configPath = "";
         String output = DEFAULT_BENCHMARK_OUTPUT;
+
         List<Integer> threadCounts =
                 Arrays.stream(BenchmarkRunner.defaultThreadCounts()).boxed().toList();
 
-        for (int index = 1; index < args.length; index += 2) {
+        int index = 1;
+
+        while (index < args.length) {
             String argument = args[index];
             String value = requireValue(args, index + 1, argument);
 
@@ -87,9 +152,77 @@ public final class Main {
             } else {
                 throw new IllegalArgumentException("Unknown benchmark option: " + argument);
             }
+
+            index += 2;
         }
 
         return new BenchmarkOptions(configPath, threadCounts, output);
+    }
+
+    private static void runBatch(String[] args) throws IOException {
+        BatchOptions options = parseBatchOptions(args);
+        RenderConfig config = ConfigLoader.load(options.configArguments().toArray(String[]::new));
+
+        System.out.println("MoodCover: batch generation started");
+        printConfiguration(config);
+        System.out.println("Images to generate: " + options.count());
+        System.out.println("Symmetry level: " + options.symmetryLevel());
+
+        List<Path> generated = BatchRunner.generate(
+                config, options.count(), Path.of(options.outputDirectory()), options.symmetryLevel());
+
+        System.out.println("Batch completed. Generated images: " + generated.size());
+    }
+
+    private static BatchOptions parseBatchOptions(String[] args) {
+        int count = DEFAULT_BATCH_COUNT;
+        int symmetry = DEFAULT_SYMMETRY;
+        String outputDirectory = DEFAULT_BATCH_DIRECTORY;
+
+        List<String> configArguments = new ArrayList<>();
+        int index = 1;
+
+        while (index < args.length) {
+            String argument = args[index];
+
+            if (COUNT_OPTION.equals(argument)) {
+                count = parsePositiveInteger(requireValue(args, index + 1, argument), argument);
+                index += 2;
+            } else if (OUTPUT_DIR_OPTION.equals(argument)) {
+                outputDirectory = requireValue(args, index + 1, argument);
+                index += 2;
+            } else if (SYMMETRY_OPTION.equals(argument)) {
+                symmetry = parsePositiveInteger(requireValue(args, index + 1, argument), argument);
+                index += 2;
+            } else {
+                configArguments.add(argument);
+
+                if (argument.startsWith("--") && index + 1 < args.length && !args[index + 1].startsWith("--")) {
+                    configArguments.add(args[index + 1]);
+                    index += 2;
+                } else {
+                    index++;
+                }
+            }
+        }
+
+        return new BatchOptions(count, outputDirectory, symmetry, configArguments);
+    }
+
+    private static int parsePositiveInteger(String value, String option) {
+        int result;
+
+        try {
+            result = Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Invalid number for " + option + ": " + value, exception);
+        }
+
+        if (result <= 0) {
+            throw new IllegalArgumentException(option + " must be positive");
+        }
+
+        return result;
     }
 
     private static String requireValue(String[] args, int index, String option) {
@@ -132,5 +265,9 @@ public final class Main {
         System.out.println("Palette: " + config.palette());
     }
 
+    private record RendererOptions(String[] configArguments, int symmetryLevel, String publishDirectory) {}
+
     private record BenchmarkOptions(String configPath, List<Integer> threadCounts, String output) {}
+
+    private record BatchOptions(int count, String outputDirectory, int symmetryLevel, List<String> configArguments) {}
 }

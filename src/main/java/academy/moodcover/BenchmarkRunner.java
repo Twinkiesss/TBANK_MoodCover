@@ -58,6 +58,7 @@ public final class BenchmarkRunner {
         }
 
         String report = createReport(baseConfig, counts, times, imagePaths);
+        String htmlReport = createHtmlDocument(baseConfig, createHtmlRows(counts, times, imagePaths));
 
         Path parent = reportPath.toAbsolutePath().getParent();
         if (parent != null) {
@@ -65,6 +66,10 @@ public final class BenchmarkRunner {
         }
 
         Files.writeString(reportPath, report);
+
+        Path htmlPath = htmlReportPath(reportPath);
+        Files.writeString(htmlPath, htmlReport);
+
         return report;
     }
 
@@ -77,6 +82,7 @@ public final class BenchmarkRunner {
         }
 
         long baseline = -1;
+
         for (int index = 0; index < threadCounts.length; index++) {
             if (threadCounts[index] == 1) {
                 baseline = timesNanos[index];
@@ -90,6 +96,14 @@ public final class BenchmarkRunner {
 
         StringBuilder report = new StringBuilder();
 
+        appendMarkdownConfiguration(report, config);
+        appendMarkdownResults(report, threadCounts, timesNanos, imagePaths, baseline);
+
+        return report.toString();
+    }
+
+    private static void appendMarkdownConfiguration(StringBuilder report, RenderConfig config) {
+
         report.append("# MoodCover benchmark\n\n");
         report.append("## Configuration\n\n");
         report.append("- Resolution: ")
@@ -101,6 +115,10 @@ public final class BenchmarkRunner {
         report.append("- Seed: ").append(config.seed()).append('\n');
         report.append("- Preset: ").append(config.preset()).append('\n');
         report.append("- Palette: ").append(config.palette()).append("\n\n");
+    }
+
+    private static void appendMarkdownResults(
+            StringBuilder report, int[] threadCounts, long[] timesNanos, Path[] imagePaths, long baseline) {
 
         report.append("| Threads | Time ms | Speedup | PNG |\n");
         report.append("|---:|---:|---:|---|\n");
@@ -112,15 +130,165 @@ public final class BenchmarkRunner {
             report.append("| ")
                     .append(threadCounts[index])
                     .append(" | ")
-                    .append(String.format(Locale.ROOT, "%." + DECIMAL_PLACES + "f", timeMs))
+                    .append(formatNumber(timeMs))
                     .append(" | ")
-                    .append(String.format(Locale.ROOT, "%." + DECIMAL_PLACES + "f", speedup))
+                    .append(formatNumber(speedup))
                     .append(" | ")
                     .append(imagePaths[index])
                     .append(" |\n");
         }
+    }
 
-        return report.toString();
+    private static String createHtmlRows(int[] threadCounts, long[] timesNanos, Path[] imagePaths) {
+
+        long baseline = findBaseline(threadCounts, timesNanos);
+        StringBuilder rows = new StringBuilder();
+
+        for (int index = 0; index < threadCounts.length; index++) {
+            double timeMs = timesNanos[index] / (double) NANOSECONDS_PER_MILLISECOND;
+            double speedup = baseline / (double) timesNanos[index];
+
+            rows.append("<tr>")
+                    .append("<td>")
+                    .append(threadCounts[index])
+                    .append("</td>")
+                    .append("<td>")
+                    .append(formatNumber(timeMs))
+                    .append("</td>")
+                    .append("<td>")
+                    .append(formatNumber(speedup))
+                    .append("</td>")
+                    .append("<td>")
+                    .append(escapeHtml(imagePaths[index].toString()))
+                    .append("</td>")
+                    .append("</tr>\n");
+        }
+
+        return rows.toString();
+    }
+
+    private static long findBaseline(int[] threadCounts, long[] timesNanos) {
+        for (int index = 0; index < threadCounts.length; index++) {
+            if (threadCounts[index] == 1 && timesNanos[index] > 0) {
+                return timesNanos[index];
+            }
+        }
+
+        throw new IllegalArgumentException("Benchmark results must contain a positive one-thread time");
+    }
+
+    private static String createHtmlDocument(RenderConfig config, String rows) {
+        return createHtmlHead() + createHtmlConfiguration(config) + createHtmlResults(rows) + createHtmlFooter();
+    }
+
+    private static String createHtmlHead() {
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1">
+                    <title>MoodCover benchmark</title>
+                    <style>
+                        body {
+                            font-family: Arial, sans-serif;
+                            max-width: 1000px;
+                            margin: 40px auto;
+                            padding: 0 20px;
+                            background: #171923;
+                            color: #f7fafc;
+                        }
+                        .panel {
+                            background: #252a3a;
+                            border-radius: 12px;
+                            padding: 20px;
+                            margin: 20px 0;
+                        }
+                        table {
+                            width: 100%;
+                            border-collapse: collapse;
+                        }
+                        th, td {
+                            text-align: left;
+                            padding: 12px;
+                            border-bottom: 1px solid #454b60;
+                        }
+                        th {
+                            color: #90cdf4;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <h1>MoodCover benchmark</h1>
+                """;
+    }
+
+    private static String createHtmlConfiguration(RenderConfig config) {
+        return """
+                <div class="panel">
+                    <h2>Configuration</h2>
+                    <p>Resolution: %dx%d</p>
+                    <p>Iterations: %d</p>
+                    <p>Seed: %d</p>
+                    <p>Preset: %s</p>
+                    <p>Palette: %s</p>
+                </div>
+                """.formatted(
+                        config.width(),
+                        config.height(),
+                        config.iterationCount(),
+                        config.seed(),
+                        escapeHtml(config.preset()),
+                        escapeHtml(config.palette()));
+    }
+
+    private static String createHtmlResults(String rows) {
+        return """
+                <div class="panel">
+                    <h2>Performance results</h2>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Threads</th>
+                                <th>Time (ms)</th>
+                                <th>Speedup</th>
+                                <th>PNG file</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            %s
+                        </tbody>
+                    </table>
+                </div>
+                """.formatted(rows);
+    }
+
+    private static String createHtmlFooter() {
+        return """
+                </body>
+                </html>
+                """;
+    }
+
+    private static String formatNumber(double value) {
+        return String.format(Locale.ROOT, "%." + DECIMAL_PLACES + "f", value);
+    }
+
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    private static Path htmlReportPath(Path reportPath) {
+        String filename = reportPath.getFileName().toString();
+        int extensionIndex = filename.lastIndexOf('.');
+
+        String stem = extensionIndex > 0 ? filename.substring(0, extensionIndex) : filename;
+
+        return reportPath.resolveSibling(stem + ".html");
     }
 
     private static RenderConfig copyWithThreads(RenderConfig config, int threads) {

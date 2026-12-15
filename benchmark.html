@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MoodCover benchmark</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1000px;
+            margin: 40px auto;
+            padding: 0 20px;
+            background: #171923;
+            color: #f7fafc;
+        }
+        .panel {
+            background: #252a3a;
+            border-radius: 12px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid #454b60;
+        }
+        th {
+            color: #90cdf4;
+        }
+    </style>
+</head>
+<body>
+    <h1>MoodCover benchmark</h1>
+<div class="panel">
+    <h2>Configuration</h2>
+    <p>Resolution: 1920x1080</p>
+    <p>Iterations: 2500</p>
+    <p>Seed: 5</p>
+    <p>Preset: chill</p>
+    <p>Palette: warm</p>
+</div>
+<div class="panel">
+    <h2>Performance results</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Threads</th>
+                <th>Time (ms)</th>
+                <th>Speedup</th>
+                <th>PNG file</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>1</td><td>140.98</td><td>1.00</td><td>result-threads-1.png</td></tr>
+<tr><td>2</td><td>107.39</td><td>1.31</td><td>result-threads-2.png</td></tr>
+<tr><td>4</td><td>173.34</td><td>0.81</td><td>result-threads-4.png</td></tr>
+<tr><td>8</td><td>176.22</td><td>0.80</td><td>result-threads-8.png</td></tr>
+
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

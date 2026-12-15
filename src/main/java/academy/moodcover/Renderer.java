@@ -19,12 +19,14 @@ public final class Renderer {
     private static final double WORLD_MIN = -2.0;
     private static final double WORLD_MAX = 2.0;
     private static final double INITIAL_COORDINATE_OFFSET = 0.5;
+    private static final double TWO_PI = Math.PI * 2.0;
 
     private static final int RED_SHIFT = 16;
     private static final int GREEN_SHIFT = 8;
     private static final int COLOR_MASK = 0xFF;
     private static final int PROGRESS_STEPS = 10;
     private static final int PERCENTAGE_MULTIPLIER = 100;
+    private static final int MAX_SYMMETRY_LEVEL = 64;
 
     private static final int SEED_SHIFT_ONE = 30;
     private static final int SEED_SHIFT_TWO = 27;
@@ -36,14 +38,23 @@ public final class Renderer {
     private Renderer() {}
 
     public static BufferedImage render(RenderConfig config, Random random) {
-        return render(config, random, ignored -> {});
+        return render(config, random, ignored -> {}, 1);
     }
 
     public static BufferedImage render(RenderConfig config, Random random, IntConsumer progressListener) {
+        return render(config, random, progressListener, 1);
+    }
+
+    public static BufferedImage render(
+            RenderConfig config, Random random, IntConsumer progressListener, int symmetryLevel) {
 
         Objects.requireNonNull(config, "Config must not be null");
         Objects.requireNonNull(random, "Random must not be null");
         Objects.requireNonNull(progressListener, "Progress listener must not be null");
+
+        if (symmetryLevel <= 0 || symmetryLevel > MAX_SYMMETRY_LEVEL) {
+            throw new IllegalArgumentException("Symmetry level must be between 1 and " + MAX_SYMMETRY_LEVEL);
+        }
 
         int width = config.width();
         int height = config.height();
@@ -55,7 +66,8 @@ public final class Renderer {
         double totalWeight =
                 functions.stream().mapToDouble(FlameFunction::weight).sum();
 
-        RenderContext context = new RenderContext(width, height, pixelCount, functions, totalWeight, progressListener);
+        RenderContext context =
+                new RenderContext(width, height, pixelCount, functions, totalWeight, progressListener, symmetryLevel);
 
         List<Buffers> results = renderInParallel(iterationCount, threadCount, random.nextLong(), context);
 
@@ -102,15 +114,20 @@ public final class Renderer {
 
             progress.finish();
             return results;
+
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Rendering was interrupted", exception);
+
         } catch (ExecutionException exception) {
             Throwable cause = exception.getCause();
+
             if (cause instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
+
             throw new IllegalStateException("Rendering failed", cause);
+
         } finally {
             executor.shutdownNow();
         }
@@ -137,20 +154,35 @@ public final class Renderer {
                 continue;
             }
 
-            int pixelX = toPixel(point.x(), context.width());
-            int pixelY = toPixel(point.y(), context.height());
+            accumulateSymmetricPoints(point, function.color(), context, buffers);
+        }
+    }
+
+    private static void accumulateSymmetricPoints(Point point, int color, RenderContext context, Buffers buffers) {
+
+        int symmetryLevel = context.symmetryLevel();
+
+        for (int index = 0; index < symmetryLevel; index++) {
+            double angle = TWO_PI * index / symmetryLevel;
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+
+            double rotatedX = point.x() * cos - point.y() * sin;
+            double rotatedY = point.x() * sin + point.y() * cos;
+
+            int pixelX = toPixel(rotatedX, context.width());
+            int pixelY = toPixel(rotatedY, context.height());
 
             if (pixelX < 0 || pixelY < 0 || pixelX >= context.width() || pixelY >= context.height()) {
                 continue;
             }
 
-            int index = pixelY * context.width() + pixelX;
-            int color = function.color();
+            int pixelIndex = pixelY * context.width() + pixelX;
 
-            buffers.hits[index]++;
-            buffers.red[index] += (color >> RED_SHIFT) & COLOR_MASK;
-            buffers.green[index] += (color >> GREEN_SHIFT) & COLOR_MASK;
-            buffers.blue[index] += color & COLOR_MASK;
+            buffers.hits[pixelIndex]++;
+            buffers.red[pixelIndex] += (color >> RED_SHIFT) & COLOR_MASK;
+            buffers.green[pixelIndex] += (color >> GREEN_SHIFT) & COLOR_MASK;
+            buffers.blue[pixelIndex] += color & COLOR_MASK;
         }
     }
 
@@ -161,6 +193,7 @@ public final class Renderer {
 
         for (FlameFunction function : functions) {
             accumulated += function.weight();
+
             if (value < accumulated) {
                 return function;
             }
@@ -189,7 +222,8 @@ public final class Renderer {
             int pixelCount,
             List<FlameFunction> functions,
             double totalWeight,
-            IntConsumer progressListener) {}
+            IntConsumer progressListener,
+            int symmetryLevel) {}
 
     private static final class Buffers {
 

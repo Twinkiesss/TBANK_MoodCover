@@ -35,6 +35,15 @@ public enum Variation {
             return new Point(point.x() * sin - point.y() * cos, point.x() * cos + point.y() * sin);
         }
     },
+    POLAR {
+        @Override
+        public Point apply(Point point) {
+            double radius = Math.hypot(point.x(), point.y());
+            double angle = Math.atan2(point.y(), point.x());
+
+            return new Point(angle / Math.PI, radius - 1.0);
+        }
+    },
     HORSESHOE {
         @Override
         public Point apply(Point point) {
